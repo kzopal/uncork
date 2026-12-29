@@ -41,7 +41,9 @@ final class UncorkCoreTests: XCTestCase {
             table(0x80, [(1, sub | 0xA0)]); table(0xA0, [(1033, 0xD0)])
             put(r + 0xC0, base + 0x1200, 4); put(r + 0xC4, icon.count, 4)
             put(r + 0xD0, base + 0x1100, 4); put(r + 0xD4, 20, 4)
-            let group = Self.le(0, 2) + Self.le(1, 2) + Self.le(1, 2) + [32, 32, 0, 0] + Self.le(1, 2) + Self.le(32, 2) + Self.le(icon.count, 4) + Self.le(1, 2)
+            var group: [UInt8] = [0, 0, 1, 0, 1, 0, 32, 32, 0, 0, 1, 0, 32, 0]
+            group += Self.le(icon.count, 4)
+            group += Self.le(1, 2)
             f.replaceSubrange(raw + 0x1100 ..< raw + 0x1100 + group.count, with: group)
             f.replaceSubrange(raw + 0x1200 ..< raw + 0x1200 + icon.count, with: icon)
         }

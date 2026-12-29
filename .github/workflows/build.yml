@@ -10,34 +10,39 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: |
-          sw_vers; uname -m; swift --version
           ./build.sh --app-only
-          codesign --verify --strict --verbose=2 build/Uncork.app
-          lipo -archs build/Uncork.app/Contents/MacOS/Uncork
-          ditto -c -k --keepParent build/Uncork.app Uncork.zip
+          codesign --verify --strict build/Uncork.app
+          mkdir disk && cp -R build/Uncork.app disk/ && ln -s /Applications disk/Applications
+          hdiutil create -volname Uncork -srcfolder disk -format UDZO Uncork.dmg
       - uses: actions/upload-artifact@v4
-        with: { name: Uncork, path: Uncork.zip }
+        with: { name: Uncork, path: Uncork.dmg }
       - name: Unit tests
         run: swift test
-      - name: Open the app
-        if: ${{ !cancelled() }}
-        run: |
-          open build/Uncork.app; sleep 8
-          pgrep -x Uncork
-          screencapture -x app.png || true
-          pkill -x Uncork
       - name: Run Windows programs
         if: ${{ !cancelled() }}
         run: |
-          cli=build/Uncork.app/Contents/MacOS/uncork-cli
+          mkdir mnt shots && hdiutil attach -nobrowse -mountpoint mnt Uncork.dmg && cp -R mnt/Uncork.app /Applications/ && hdiutil detach mnt
+          cli=/Applications/Uncork.app/Contents/MacOS/uncork-cli
           [ -e /Library/Apple/usr/libexec/oah/libRosettaRuntime ] || softwareupdate --install-rosetta --agree-to-license
-          $cli setup | tail -3; $cli doctor
+          $cli setup | tail -1; $cli doctor
           root="$HOME/Library/Application Support/Uncork"
-          for kind in x86_64-windows i386-windows; do
-            exe=$(find "$root/Engine" -path "*$kind/hostname.exe" | head -1)
-            echo "== $exe"; $cli run "$exe"
+          for kind in x86_64 i386; do
+            mkdir $kind; find "$root/Engine" -path "*$kind-windows/hostname.exe" -exec cp {} $kind/ \;
+            echo "== $kind"; $cli run "$PWD/$kind/hostname.exe"; rm "$root/library.json"
           done
           for log in "$root"/Games/*/last-run.log; do echo "-- log"; tail -15 "$log"; done
+      - name: Open a package in the app
+        if: ${{ !cancelled() }}
+        run: |
+          root="$HOME/Library/Application Support/Uncork"
+          mkdir -p pack/game && cp i386/hostname.exe pack/game/
+          printf '[Mods]\r\nA=A.dll\r\n;B=B.dll\r\n' > pack/game/ModLoader.ini
+          echo '{"name":"Test Game","exe":"game/hostname.exe","graphics":{"renderer":"wined3d"},"mods":[{"name":"Mod A","on":true,"file":"game/ModLoader.ini","line":"A=A.dll"},{"name":"Mod B","file":"game/ModLoader.ini","line":"B=B.dll"}]}' > pack/uncork.json
+          (cd pack && zip -qr "../Test Game.zip" .)
+          open /Applications/Uncork.app; sleep 6
+          open -a /Applications/Uncork.app "$PWD/Test Game.zip"; sleep 8
+          pgrep -x Uncork; screencapture -x shots/list.png || true
+          cat "$root/library.json"; grep -q 'Test Game' "$root/library.json"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: screenshot, path: app.png, if-no-files-found: ignore }
+        with: { name: screenshots, path: shots, if-no-files-found: ignore }
