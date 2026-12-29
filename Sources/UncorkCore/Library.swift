@@ -11,6 +11,7 @@ public struct Game: Codable, Identifiable, Equatable, Sendable {
     public var mods: [Mod] = []
     public var msync = true
     public var advertiseAVX = true
+    public var fastX87 = true   // 32-bit programs only
     public var added = Date()
 
     public init(name: String, exe: URL) { self.name = name; self.exe = exe.path }
@@ -26,6 +27,7 @@ public struct Game: Codable, Identifiable, Equatable, Sendable {
         mods = try c.decodeIfPresent([Mod].self, forKey: .mods) ?? []
         msync = try c.decodeIfPresent(Bool.self, forKey: .msync) ?? true
         advertiseAVX = try c.decodeIfPresent(Bool.self, forKey: .advertiseAVX) ?? true
+        fastX87 = try c.decodeIfPresent(Bool.self, forKey: .fastX87) ?? true
         added = try c.decodeIfPresent(Date.self, forKey: .added) ?? Date()
     }
     public var exeURL: URL { URL(fileURLWithPath: exe) }

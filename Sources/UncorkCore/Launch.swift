@@ -44,6 +44,7 @@ public enum Launch {
         env["WINEDEBUG"] = "fixme-all"
         env["MVK_CONFIG_LOG_LEVEL"] = "2"
         env["CX_FWD_COMPAT_GL_CTX"] = "1"
+        env["DXMT_ALLOW_CROSS_PROCESS_SWAPCHAIN"] = "1"   // launchers draw their window from a second process
         // Explicit zeros: this Wine treats a missing WINEMSYNC as on.
         env["WINEMSYNC"] = msync ? "1" : "0"
         env["WINEESYNC"] = "0"
@@ -52,7 +53,7 @@ public enum Launch {
         return env
     }
 
-    public static func gameEnvironment(engine: Engine, game: Game, prefix: URL, renderer: Renderer,
+    public static func gameEnvironment(engine: Engine, game: Game, prefix: URL, renderer: Renderer, x87: Bool = false,
                                        inherited: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var env = baseEnvironment(engine: engine, prefix: prefix, msync: game.msync, inherited: inherited)
         let g = game.graphics
@@ -62,11 +63,12 @@ public enum Launch {
         var dxmtConfig: [String] = []
         switch renderer {
         case .automatic, .dxmt:
-            // d9vk only holds d3d9.dll, so DirectX 9 games work here too.
-            env["WINEDLLPATH_PREPEND"] = "\(dxmt):\(extra)/d9vk/wine"
+            // DirectX 9 isn't in here, so it runs on Wine's own renderer: faster than d9vk on this
+            // Wine (Half-Life 2: 131 against 17 fps, measured by Highball).
+            env["WINEDLLPATH_PREPEND"] = dxmt
         case .d3dmetal:
             // D3DMetal is 64-bit only; 32-bit programs in the same prefix fall through to DXMT.
-            env["WINEDLLPATH_PREPEND"] = "\(extra)/d3dmetal/wine:\(dxmt):\(extra)/d9vk/wine"
+            env["WINEDLLPATH_PREPEND"] = "\(extra)/d3dmetal/wine:\(dxmt)"
             let external = "\(extra)/d3dmetal/external"
             env["CX_D3DMETALPATH"] = external
             env["DYLD_FALLBACK_LIBRARY_PATH"]! += ":" + external
@@ -91,6 +93,7 @@ public enum Launch {
         }
         if g.performanceHUD { env["MTL_HUD_ENABLED"] = "1" }
         if game.advertiseAVX { env["ROSETTA_ADVERTISE_AVX"] = "1" }
+        if x87 { env["ROSETTA_X87_PATH"] = engine.x87Sidecar.path }   // Wine runs 32-bit programs through it
         if !dxmtConfig.isEmpty { env["DXMT_CONFIG"] = dxmtConfig.joined(separator: ";") + ";" }
         // The player's own variables win, except that DLL overrides are added to ours.
         for (key, value) in game.environment {

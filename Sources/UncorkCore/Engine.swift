@@ -1,6 +1,6 @@
 // The engine: Wine plus the libraries that turn DirectX into Metal.
 // This exact set of builds, and the environment in Launch.swift, come from Highball's
-// x64-sikarugir10.0_6-r28 recipe (https://github.com/gauthierpiarrette/highball, GPL-3.0),
+// x64-crossover26.3-r37 recipe (https://github.com/gauthierpiarrette/highball, GPL-3.0),
 // which its author measured on Apple Silicon. Every file is pinned by SHA-256.
 import Foundation
 
@@ -11,26 +11,27 @@ public struct Component: Sendable {
 }
 
 public struct Engine: Sendable {
-    public static let version = "wine10-r1"
+    public static let version = "wine11-r1"
     static let host = "https://github.com/gauthierpiarrette/highball-engine/releases/download"
 
     /// Order matters: later ones replace files of earlier ones.
     public static let components: [Component] = [
-        Component(name: "Wine", url: "https://github.com/Sikarugir-App/Engines/releases/download/v1.0/WS12WineSikarugir10.0_6.tar.xz",
-                  sha256: "9da7ee0cbf386522f3a9906943726d9c3c125dbbd9ab120e3cde80e88d6091b2", size: 166_304_096,
-                  places: [("wswine.bundle", "wine")]),
+        Component(name: "Wine", url: "\(host)/engine-wine-11.0-20261225T230017Z-main-0055-0058/engine-wine-11.0-20261225T230017Z-main-0055-0058.tar.gz",
+                  sha256: "ac3212fd95b20b1460c3e9a73c5f3a49ad8a761744733840f9f47f7088837e43", size: 335_795_010,
+                  places: [("engine", "wine")]),
         Component(name: "Libraries and D3DMetal", url: "\(host)/inputs-sikarugir-v1.0/Template-1.0.11.tar.xz",
                   sha256: "9fa15479e7ff6abd99c1d07be285fb95f41fc6991586502427152b1f7d6ccb8a", size: 84_533_420,
                   places: [("Template-1.0.11.app/Contents/Frameworks", "frameworks")]),
-        Component(name: "DXMT", url: "\(host)/dxmt-highball-20261017T231707Z-331c552/dxmt-highball-20261017T231707Z-331c552.tar.gz",
-                  sha256: "89e731b81cc1ef741accb2e707159f121ed822a083f14f16da445cd8dbbf4703", size: 18_928_717,
+        Component(name: "MoltenVK", url: "https://github.com/gauthierpiarrette/highball/releases/download/engine-components/moltenvk-1.4.2-shadow-import-1-linear-fallback-1-shadow-readback-1-device-memory-cap-1-cache-drawid-present-1-lenient-interfaces-1-idtech-features-1-fragment-inputs-1-x86_64.tar.gz",
+                  sha256: "169f4b1f1d03578aba2ca9bd60b0158b060a32314a7cb18504e545984f61c183", size: 1_738_427,
+                  places: [("libMoltenVK.dylib", "frameworks/libMoltenVK.dylib")]),
+        Component(name: "DXMT", url: "\(host)/dxmt-highball-20260930T161516Z-a444716/dxmt-highball-20260930T161516Z-a444716.tar.gz",
+                  sha256: "96feaf5d98d3c6cdc3edea9503e2891d435df8d5bfdf7d3f6998a56ec62bbd58", size: 18_923_969,
                   places: [("highball", "dxmt")]),
-        Component(name: "Window focus fix", url: "\(host)/winemac-focus-20261006/winemac-focus-20261006.tar.xz",
-                  sha256: "5bf89e7c5c1309d2e4d53c40d70ef98bba33b7d9dbff4e0976524ac537949f08", size: 162_264,
-                  places: [("winemac.so", "wine/lib/wine/x86_64-unix/winemac.so")]),
-        Component(name: "Fast sync fix", url: "\(host)/wine10-dep-20261003/wine10-dep-20261003.tar.xz",
-                  sha256: "be0a6de062b21b111c38aaaded76160c75ba3c167f7f6740b31cff3b8902a298", size: 434_608,
-                  places: [("wineserver", "wine/bin/wineserver"), ("ntdll.so", "wine/lib/wine/x86_64-unix/ntdll.so")]),
+        // athei's x87sidecar (MIT): Rosetta is very slow at the x87 maths old 32-bit games are full of.
+        Component(name: "Old game speed-up", url: "\(host)/x87sidecar-052944f-20261225T083553Z/x87sidecar-052944f-20261225T083553Z.tar.xz",
+                  sha256: "14fcf1baa0f8b74dc816cc74c3412250cf9c87d9381c3920a54a93d761020588", size: 195_040,
+                  places: [("x87sidecar", "x87sidecar")]),
         Component(name: "Winetricks", url: "\(host)/inputs-winetricks-5a59ea07/winetricks",
                   sha256: "f35c29737ca08a583569e6a3752d52fbe23333c5acfad5f16c4177d25eaf3f4b", size: 0,
                   places: [("", "winetricks")]),
@@ -43,6 +44,7 @@ public struct Engine: Sendable {
     public var wine: URL { folder.appendingPathComponent("wine/bin/wine") }
     public var wineserver: URL { folder.appendingPathComponent("wine/bin/wineserver") }
     public var frameworks: URL { folder.appendingPathComponent("frameworks") }
+    public var x87Sidecar: URL { folder.appendingPathComponent("x87sidecar/x87sidecar") }
     public var winetricks: URL { folder.appendingPathComponent("winetricks") }
     public var appleLicense: URL { frameworks.appendingPathComponent("renderer/d3dmetal/License.rtf") }
 
@@ -124,6 +126,12 @@ public struct Engine: Sendable {
         if fm.fileExists(atPath: folder.path) { try fm.removeItem(at: folder) }
         try fm.moveItem(at: result, to: folder)
         for file in files { try? fm.removeItem(at: file) }
+        // Older engines and their templates are never used again.
+        for parent in [paths.engines, paths.templates] {
+            for old in (try? fm.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil)) ?? [] where old.lastPathComponent != Self.version && !old.lastPathComponent.hasPrefix(".") {
+                try? fm.removeItem(at: old)
+            }
+        }
         progress(Progress(fraction: 1, text: "Ready"))
     }
 

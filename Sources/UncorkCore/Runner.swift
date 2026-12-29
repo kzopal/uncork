@@ -12,7 +12,13 @@ public struct Runner: Sendable {
     /// disk format a copy shares its data with the original until something changes.
     public func preparePrefix(_ id: UUID) async throws {
         let fm = FileManager.default, prefix = paths.prefix(id)
-        if fm.fileExists(atPath: prefix.path) { return }
+        let marker = prefix.appendingPathComponent(".uncork-engine")
+        if fm.fileExists(atPath: prefix.path) {
+            // Made with an older engine: let the new Wine update its own files. Games and saves stay.
+            if (try? String(contentsOf: marker, encoding: .utf8)) == Engine.version { return }
+            try await setUpWindows(prefix)
+            return
+        }
         if !fm.fileExists(atPath: template.path) { try await buildTemplate() }
         try fm.createDirectory(at: paths.gameFolder(id), withIntermediateDirectories: true)
         let copy = paths.gameFolder(id).appendingPathComponent(".prefix-\(UUID().uuidString)")
@@ -39,17 +45,23 @@ public struct Runner: Sendable {
         for folder in ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"] {
             try fm.createDirectory(at: building.appendingPathComponent("drive_c/users/\(user)/\(folder)"), withIntermediateDirectories: true)
         }
-        let env = Launch.baseEnvironment(engine: engine, prefix: building, msync: true)
+        try await setUpWindows(building)
+        try fm.moveItem(at: building, to: template)
+    }
+
+    private func setUpWindows(_ prefix: URL) async throws {
+        let fm = FileManager.default
+        let env = Launch.baseEnvironment(engine: engine, prefix: prefix, msync: true)
         let log = paths.root.appendingPathComponent("windows-setup.log")
         try? fm.removeItem(at: log)
         let status = try await Shell.run(engine.wine, ["wineboot", "-u"], env: env, log: log)
         _ = try await Shell.run(engine.wineserver, ["-w"], env: env, log: log)
         // wineboot can report success without its 32-bit half, so look at the result itself.
-        let windows = building.appendingPathComponent("drive_c/windows")
+        let windows = prefix.appendingPathComponent("drive_c/windows")
         for part in ["system32/kernel32.dll", "syswow64/kernel32.dll"] where !fm.fileExists(atPath: windows.appendingPathComponent(part).path) {
             throw UncorkError("Windows setup failed (exit \(status), missing \(part)). See \(log.path)")
         }
-        try fm.moveItem(at: building, to: template)
+        try Data(Engine.version.utf8).write(to: prefix.appendingPathComponent(".uncork-engine"))
     }
 
     /// Everything a game needs before it starts: its Windows environment and its components.
@@ -86,7 +98,7 @@ public struct Runner: Sendable {
         let prefix = paths.prefix(game.id)
         try await prepare(game)
         try Mod.apply(game.mods)
-        let env = Launch.gameEnvironment(engine: engine, game: game, prefix: prefix, renderer: renderer)
+        let env = Launch.gameEnvironment(engine: engine, game: game, prefix: prefix, renderer: renderer, x87: await useX87(game))
         let log = paths.log(game.id)
         try? FileManager.default.removeItem(at: log)
         try await applyRetina(game.graphics.retina, prefix: prefix, env: env, log: log)
@@ -98,6 +110,13 @@ public struct Runner: Sendable {
         if status != 0, Date().timeIntervalSince(started) < 15 {
             throw UncorkError("\(game.name) quit right away (exit \(status)). Try another renderer in its settings, or look at its log.")
         }
+    }
+
+    /// The speed-up relies on how this Mac's Rosetta works, so it's asked first whether it can.
+    func useX87(_ game: Game) async -> Bool {
+        guard game.fastX87, (try? WindowsProgram(url: game.exeURL))?.is64Bit == false,
+              FileManager.default.isExecutableFile(atPath: engine.x87Sidecar.path) else { return false }
+        return (try? await Shell.run(engine.x87Sidecar, ["--probe"])) == 0
     }
 
     public static func resolve(_ game: Game) -> Renderer {

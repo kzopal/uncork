@@ -29,7 +29,7 @@ struct SetupView: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("Set up Uncork").font(.title.bold())
-            Text("A one-time 270 MB download: Wine, and the parts that turn DirectX into Metal. If Rosetta is missing it's installed too, which accepts Apple's Rosetta license.")
+            Text("A one-time 440 MB download: Wine, and the parts that turn DirectX into Metal. If Rosetta is missing it's installed too, which accepts Apple's Rosetta license.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             if let step = model.setupProgress {
@@ -216,6 +216,7 @@ struct GameSettingsView: View {
                 Section("Game") {
                     TextField("Name", text: $game.name)
                     TextField("Launch options", text: $game.arguments)
+                    Toggle("Speed up old 32-bit games (turn off if it crashes)", isOn: $game.fastX87)
                     Toggle("Fast sync (turn off if it freezes)", isOn: $game.msync)
                     Menu("Install missing Windows files") {
                         Button("Visual C++ runtime") { model.installComponent("vcrun2022", for: game) }

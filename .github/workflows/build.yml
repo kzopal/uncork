@@ -18,19 +18,42 @@ jobs:
         with: { name: Uncork, path: Uncork.dmg }
       - name: Unit tests
         run: swift test
-      - name: Run Windows programs
+      - name: Compile the benchmark
         if: ${{ !cancelled() }}
         run: |
-          mkdir mnt shots && hdiutil attach -nobrowse -mountpoint mnt Uncork.dmg && cp -R mnt/Uncork.app /Applications/ && hdiutil detach mnt
-          cli=/Applications/Uncork.app/Contents/MacOS/uncork-cli
+          brew install -q mingw-w64 >/dev/null 2>&1
+          mkdir -p bench shots && i686-w64-mingw32-gcc -O2 -mfpmath=387 -march=pentium3 -static -o bench/bench.exe Tests/bench/bench.c -ld3d9
+      - name: Benchmark the released version
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
           [ -e /Library/Apple/usr/libexec/oah/libRosettaRuntime ] || softwareupdate --install-rosetta --agree-to-license
-          $cli setup | tail -1; $cli doctor
-          root="$HOME/Library/Application Support/Uncork"
+          curl -fsSLO https://github.com/kzopal/uncork/releases/download/v0.1/Uncork.dmg --output-dir /tmp
+          mkdir old && hdiutil attach -quiet -nobrowse -mountpoint old /tmp/Uncork.dmg && cp -R old/Uncork.app /tmp/ && hdiutil detach -quiet old
+          cli=/tmp/Uncork.app/Contents/MacOS/uncork-cli; root="$HOME/Library/Application Support/Uncork"
+          $cli setup | tail -1
+          for r in automatic wined3d; do
+            [ -f "$root/library.json" ] && sed -i '' -E "s/(\"renderer\" : )\"[a-z0-9]*\"/\1\"$r\"/" "$root/library.json"
+            echo "== released, $r"; $cli run "$PWD/bench/bench.exe"; grep -h BENCH "$root"/Games/*/last-run.log
+          done
+      - name: Benchmark this version
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir mnt && hdiutil attach -quiet -nobrowse -mountpoint mnt Uncork.dmg && cp -R mnt/Uncork.app /Applications/ && hdiutil detach -quiet mnt
+          cli=/Applications/Uncork.app/Contents/MacOS/uncork-cli; root="$HOME/Library/Application Support/Uncork"
+          $cli setup | tail -1; $cli doctor; ls "$root/Engine" "$root/Templates" || true
+          "$root"/Engine/*/x87sidecar/x87sidecar --probe || true
+          for r in wined3d dxvk; do for x in false true; do
+            sed -i '' -E "s/(\"renderer\" : )\"[a-z0-9]*\"/\1\"$r\"/; s/(\"fastX87\" : )(true|false)/\1$x/" "$root/library.json"
+            grep -q fastX87 "$root/library.json" || sed -i '' "s/\"advertiseAVX\" : true,/\"advertiseAVX\" : true, \"fastX87\" : $x,/" "$root/library.json"
+            echo "== new, $r, speed-up $x"; $cli run "$PWD/bench/bench.exe" & sleep 6; screencapture -x "shots/$r-$x.png" || true; wait %1 || true
+            for log in "$root"/Games/*/last-run.log; do grep -h BENCH "$log" || tail -30 "$log"; grep -hi 'x87' "$log" | head -5; done
+          done; done
+          rm "$root/library.json"
           for kind in x86_64 i386; do
             mkdir $kind; find "$root/Engine" -path "*$kind-windows/hostname.exe" -exec cp {} $kind/ \;
             echo "== $kind"; $cli run "$PWD/$kind/hostname.exe"; rm "$root/library.json"
           done
-          for log in "$root"/Games/*/last-run.log; do echo "-- log"; tail -15 "$log"; done
       - name: Open a package in the app
         if: ${{ !cancelled() }}
         run: |

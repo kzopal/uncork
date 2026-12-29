@@ -13,6 +13,7 @@ public struct PackageSettings: Codable, Equatable, Sendable {
     public var mods: [Mod] = []                  // switches shown in the game's settings
     public var msync = true
     public var advertiseAVX = true
+    public var fastX87 = true
 
     public init(exe: String) { self.exe = exe }
     public init(from decoder: Decoder) throws {
@@ -27,6 +28,7 @@ public struct PackageSettings: Codable, Equatable, Sendable {
         mods = try c.decodeIfPresent([Mod].self, forKey: .mods) ?? []
         msync = try c.decodeIfPresent(Bool.self, forKey: .msync) ?? true
         advertiseAVX = try c.decodeIfPresent(Bool.self, forKey: .advertiseAVX) ?? true
+        fastX87 = try c.decodeIfPresent(Bool.self, forKey: .fastX87) ?? true
     }
 }
 
@@ -91,6 +93,7 @@ public enum GamePackage {
         for i in game.mods.indices where game.mods[i].on { game.setMod(i, on: true) }
         game.msync = settings.msync
         game.advertiseAVX = settings.advertiseAVX
+        game.fastX87 = settings.fastX87
         return game
     }
 
@@ -147,6 +150,7 @@ public enum GamePackage {
         }
         settings.msync = game.msync
         settings.advertiseAVX = game.advertiseAVX
+        settings.fastX87 = game.fastX87
 
         let temp = fm.temporaryDirectory.appendingPathComponent("uncork-package-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: temp, withIntermediateDirectories: true)

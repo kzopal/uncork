@@ -8,7 +8,7 @@ Runs Windows games on Apple Silicon Macs (macOS 14 or newer). Drop in a game, pr
    and drag Uncork into Applications.
 2. Open Uncork. It isn't signed by Apple, so macOS may block it the first time: go to
    System Settings > Privacy & Security and click **Open Anyway**.
-3. Click **Set Up** (a one-time 270 MB download).
+3. Click **Set Up** (a one-time 440 MB download).
 
 ## Add a game
 
@@ -19,7 +19,7 @@ Bring your own games; none are included. Drop any of these onto the window:
 - the game's `.exe`, or its installer (`.exe` or `.msi`)
 
 Press Play. The gear has the graphics settings. Uncork picks the renderer from the game's files: DXMT
-for DirectX 10/11, Apple's D3DMetal for DirectX 12, d9vk for DirectX 9. Each game gets its own Windows
+for DirectX 10/11, Apple's D3DMetal for DirectX 12, Wine's own for DirectX 9. Each game gets its own Windows
 environment in `~/Library/Application Support/Uncork`.
 
 ## Packages: a zip with settings
@@ -38,7 +38,8 @@ the game's folder and zip both (`.zip` works too, and so does dropping the unzip
 
 Only `exe` is required. Renderers: `automatic`, `dxmt`, `d3dmetal`, `dxvk`, `wined3d`. Other graphics
 switches: `metalFXUpscaling`, `dlssToMetalFX`, `retina`, `performanceHUD`. `components` are Winetricks
-names, installed before the first start. `environment`, `msync` and `advertiseAVX` work as well.
+names, installed before the first start. `environment`, `msync`, `advertiseAVX` and `fastX87` (the
+speed-up for old 32-bit games) work as well.
 
 Games with a mod loader can have switches for their mods, which show up under Mods in the game's
 settings. Each one is a line in the loader's settings file; off puts a `;` in front of it:
@@ -67,6 +68,7 @@ Needs `xcode-select --install`, not full Xcode. `./build.sh` puts Uncork in `~/A
 GPL-3.0. The engine recipe and launch environment come from
 [Highball](https://github.com/gauthierpiarrette/highball), and the `.exe` reader follows
 [Whisky](https://github.com/frankea/Whisky) (both GPL-3.0). Downloaded, not included:
-Wine built by [Sikarugir](https://github.com/Sikarugir-App) (LGPL),
+Highball's build of CrossOver's Wine (LGPL), libraries from
+[Sikarugir](https://github.com/Sikarugir-App), [x87sidecar](https://github.com/athei/x87sidecar),
 [DXMT](https://github.com/3Shain/dxmt), DXVK and d9vk, MoltenVK, Winetricks, and Apple's D3DMetal
 (free, under Apple's Game Porting Toolkit license).

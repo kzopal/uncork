@@ -129,7 +129,7 @@ final class UncorkCoreTests: XCTestCase {
         XCTAssertEqual(pick("dx11/g.exe"), .dxmt)
         XCTAssertEqual(pick("both/g.exe"), .dxmt)
         XCTAssertEqual(pick("agility/g.exe"), .d3dmetal)
-        XCTAssertEqual(pick("old/g.exe"), .dxmt)
+        XCTAssertEqual(pick("old/g.exe"), .wined3d)
         XCTAssertEqual(pick("unity/g.exe"), .d3dmetal)
         XCTAssertEqual(pick("ue/Game.exe"), .d3dmetal)
     }
@@ -149,7 +149,7 @@ final class UncorkCoreTests: XCTestCase {
         func env(_ r: Renderer) -> [String: String] { Launch.gameEnvironment(engine: engine, game: game, prefix: dir, renderer: r, inherited: ["HOME": "/h", "SECRET": "x"]) }
         XCTAssertNil(env(.dxmt)["SECRET"])
         XCTAssertEqual(env(.dxmt)["WINEMSYNC"], "1")
-        XCTAssertTrue(env(.dxmt)["WINEDLLPATH_PREPEND"]!.hasPrefix(engine.folder.path + "/dxmt:"))
+        XCTAssertTrue(env(.dxmt)["WINEDLLPATH_PREPEND"]!.hasSuffix(engine.folder.path + "/dxmt"))
         XCTAssertTrue(env(.d3dmetal)["WINEDLLPATH_PREPEND"]!.contains("/renderer/d3dmetal/wine:"))
         XCTAssertTrue(env(.d3dmetal)["DYLD_FALLBACK_LIBRARY_PATH"]!.hasSuffix("/renderer/d3dmetal/external"))
         XCTAssertNil(env(.wined3d)["WINEDLLPATH_PREPEND"])
@@ -189,6 +189,35 @@ final class UncorkCoreTests: XCTestCase {
         try await runner.play(other)
         XCTAssertEqual(calls().filter { $0.hasPrefix("wineboot") }.count, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: runner.paths.prefix(other.id).appendingPathComponent("drive_c/Games").path))
+    }
+
+    /// A game added with an older engine keeps its files and gets its Windows files updated once.
+    func testOldEnvironmentIsUpdated() async throws {
+        let runner = try fakeEngine(), game = Game(name: "g", exe: try write("g/g.exe", pe(wide: false, imports: ["d3d9.dll"])))
+        let save = runner.paths.prefix(game.id).appendingPathComponent("drive_c/users/me/Documents/save.dat")
+        try FileManager.default.createDirectory(at: save.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("save".utf8).write(to: save)
+        try await runner.play(game); try await runner.play(game)
+        XCTAssertEqual(calls().filter { $0.hasPrefix("wineboot") }.count, 1)
+        XCTAssertEqual(try String(contentsOf: save, encoding: .utf8), "save")
+    }
+
+    func testX87SpeedUp() async throws {
+        let runner = try fakeEngine(), tool = runner.engine.x87Sidecar
+        func sidecar(_ code: Int) throws {
+            try FileManager.default.createDirectory(at: tool.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("#!/bin/sh\nexit \(code)\n".utf8).write(to: tool)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        }
+        var old = Game(name: "o", exe: try write("o.exe", pe(wide: false, imports: []))), new = Game(name: "n", exe: try write("n.exe", pe(imports: [])))
+        let without = await runner.useX87(old); XCTAssertFalse(without)   // engine has no sidecar
+        try sidecar(1); let unsupported = await runner.useX87(old); XCTAssertFalse(unsupported)
+        try sidecar(0); let on = await runner.useX87(old); XCTAssertTrue(on)
+        let wide = await runner.useX87(new); XCTAssertFalse(wide)
+        old.fastX87 = false; new.fastX87 = true
+        let off = await runner.useX87(old); XCTAssertFalse(off)
+        func env(_ x: Bool) -> String? { Launch.gameEnvironment(engine: runner.engine, game: old, prefix: dir, renderer: .wined3d, x87: x)["ROSETTA_X87_PATH"] }
+        XCTAssertEqual(env(true), tool.path); XCTAssertNil(env(false))
     }
 
     func testPlayReportsProblems() async throws {

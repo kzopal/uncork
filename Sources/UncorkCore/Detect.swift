@@ -37,7 +37,7 @@ public enum Detect {
         let ships12 = has("D3D12Core.dll") || has("D3D12/D3D12Core.dll")
         if main.is64Bit, ships12 || (uses12 && !uses11) { return Detection(renderer: .d3dmetal, summary: "DirectX 12, \(bits)") }
         if uses11 { return Detection(renderer: .dxmt, summary: "DirectX 11, \(bits)") }
-        if dlls.contains("d3d9.dll") { return Detection(renderer: .dxmt, summary: "DirectX 9, \(bits)") }
+        if dlls.contains("d3d9.dll") { return Detection(renderer: .wined3d, summary: "DirectX 9, \(bits)") }
         return Detection(renderer: .dxmt, summary: bits)
     }
 
